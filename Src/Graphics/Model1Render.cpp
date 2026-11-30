@@ -451,13 +451,16 @@ uint gammaOf(uint i) { return texelFetch(gammaTable, int(i)).r; }
 
 float outAlpha = 1.0;                     // 0.5: a checkerboard polygon, blended
 
-vec4 shade(uint color, uint luma)
-{
-  // 6 bits of luma and 5 bits per colour component index the colour tables
-  uint r = gammaOf(xlat(0x0000u + (((color >>  0) & 0x1fu) << 8) + luma));
-  uint g = gammaOf(xlat(0x2000u + (((color >>  5) & 0x1fu) << 8) + luma));
-  uint b = gammaOf(xlat(0x4000u + (((color >> 10) & 0x1fu) << 8) + luma));
-  return vec4(vec3(float(r), float(g), float(b)) / 255.0, outAlpha);
+vec4 shade(uint color, uint luma) 
+{ 
+// 6 bits of luma and 5 bits per colour component index the colour tables 
+uint r = gammaOf(xlat(0x0000u + (((color >>  0) & 0x1fu) << 8) + luma)); 
+uint g = gammaOf(xlat(0x2000u + (((color >>  5) & 0x1fu) << 8) + luma)); 
+uint b = gammaOf(xlat(0x4000u + (((color >> 10) & 0x1fu) << 8) + luma)); 
+if (r < 28u && g < 20u) { 
+r = ((g * 7u) + r) >> 3; 
+} 
+return vec4(vec3(float(r), float(g), float(b)) / 255.0, outAlpha);
 }
 
 void main(void)
@@ -1425,6 +1428,63 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
       glDisable(GL_SCISSOR_TEST);
       viewport43();
       DrawImage(m_hudTexture, frame.hud.data(), 1);
+      if (wide)
+      {
+        // Cinematic bars: rows of the HUD that start and end with black and
+        // span most of the width are extended over the wide screen margins
+        const size_t minSpan = SCREEN_WIDTH * 6 / 10;
+        auto isBlack = [](uint32_t p) { return (p >> 24) >= 0x80 && (p & 0x00ffffff) == 0; };
+        auto extendBars = [&](int top, int bottom, int first, int last)
+        {
+          const int y0 = int(m_yOffset) + (SCREEN_HEIGHT - bottom) * int(m_yPixels) / SCREEN_HEIGHT;
+          const int y1 = int(m_yOffset) + (SCREEN_HEIGHT - top) * int(m_yPixels) / SCREEN_HEIGHT;
+          const int xl = int(m_xOffset) + first * int(m_xPixels) / SCREEN_WIDTH;
+          const int xr = int(m_xOffset) + (last + 1) * int(m_xPixels) / SCREEN_WIDTH;
+          glEnable(GL_SCISSOR_TEST);
+          glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+          if (xl > 0)
+          {
+            glScissor(0, y0, xl, y1 - y0);
+            glClear(GL_COLOR_BUFFER_BIT);
+          }
+          if (xr < int(m_totalXPixels))
+          {
+            glScissor(xr, y0, int(m_totalXPixels) - xr, y1 - y0);
+            glClear(GL_COLOR_BUFFER_BIT);
+          }
+          glDisable(GL_SCISSOR_TEST);
+        };
+        int groupTop = -1, groupFirst = SCREEN_WIDTH, groupLast = 0;
+        for (int row = 0; row <= SCREEN_HEIGHT; row++)
+        {
+          int first = -1, last = -1;
+          if (row < SCREEN_HEIGHT && frame.hud.size() >= size_t(SCREEN_WIDTH) * SCREEN_HEIGHT)
+          {
+            const uint32_t *line = &frame.hud[size_t(row) * SCREEN_WIDTH];
+            for (int x = 0; x < SCREEN_WIDTH && first < 0; x++)
+              if ((line[x] >> 24) != 0)
+                first = x;
+            for (int x = SCREEN_WIDTH - 1; x >= 0 && last < 0; x--)
+              if ((line[x] >> 24) != 0)
+                last = x;
+          }
+          const bool bar = first >= 0 && size_t(last - first) >= minSpan && isBlack(frame.hud[size_t(row) * SCREEN_WIDTH + first]) && isBlack(frame.hud[size_t(row) * SCREEN_WIDTH + last]);
+          if (bar)
+          {
+            if (groupTop < 0)
+              groupTop = row;
+            groupFirst = std::min(groupFirst, first);
+            groupLast = std::max(groupLast, last);
+          }
+          else if (groupTop >= 0)
+          {
+            extendBars(groupTop, row, groupFirst, groupLast);
+            groupTop = -1;
+            groupFirst = SCREEN_WIDTH;
+            groupLast = 0;
+          }
+        }
+      }
       if (!frame.geometry.above.empty())
       {
         SnapshotFrameBuffer();

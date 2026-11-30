@@ -39,6 +39,7 @@ public:
 	void	SetMeshUniforms		(const Mesh* m);
 	void	SetModelStates		(const Model* model);
 	void	SetViewportUniforms	(const Viewport *vp);
+	void	SetWideBarLimit		(float limit);
 	void	Start				();
 	void	SetShader			(bool enable = true);
 	GLint	GetVertexAttribPos	(const std::string& attrib);
@@ -120,6 +121,7 @@ private:
 	GLint m_locFogAttenuation;
 	GLint m_locFogAmbient;
 	GLint m_locProjMat;
+	GLint m_locWideBarLimit;
 	GLint m_locCota;
 
 	// lighting / other

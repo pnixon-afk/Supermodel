@@ -291,7 +291,7 @@ private:
 	unsigned	m_xRes, m_yRes;           // resolution of Model 3's 496x384 display area within the window
 	unsigned 	m_totalXRes, m_totalYRes; // total OpenGL window resolution
 	bool		m_wideScreen;
-
+	float		m_wideBarLimit = 0.0f;	// NDC x of the 4:3 edge for the current viewport when widened, else 0
 	// Real3D Base Matrix Pointer
 	const float	*m_matrixBasePtr;
 	UINT32 m_colorTableAddr = 0x400;		// address of color table in polygon RAM

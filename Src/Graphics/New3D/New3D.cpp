@@ -28,6 +28,7 @@
 #include <unordered_map>
 #include "R3DFloat.h"
 #include "Util/BitCast.h"
+#include "Supermodel.h"
 
 #define MAX_RAM_VERTS 300000
 #define MAX_ROM_VERTS 1500000
@@ -381,9 +382,9 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay, Layer layer)
 		glViewport(n.viewport.x, n.viewport.y, n.viewport.width, n.viewport.height);
 
 		m_r3dShader.SetViewportUniforms(&n.viewport);
+		m_r3dShader.SetWideBarLimit(m_wideBarLimit);
 
-		// PRO-1000: layered polygons (decals) go after all non-layered geometry in the viewport, so they are
-		// tested against the surface they sit on
+		// tested
 		for (int layeredPass = 0; layeredPass < 2; layeredPass++) {
 
 			for (auto& m : n.models) {
@@ -1735,6 +1736,7 @@ void CNew3D::CalcViewport(Viewport* vp)
 	float b = vp->angle_bottom;
 
 	vp->projectionMatrix.LoadIdentity();	// reset matrix
+	m_wideBarLimit = 0.0f;
 
 	if (m_wideScreen && (vp->vpX == 0) && (vp->vpWidth >= m_screenWidth - 1) && (vp->vpY == 0) && (vp->vpHeight >= m_screenHeight - 1)) {
 
@@ -1765,6 +1767,7 @@ void CNew3D::CalcViewport(Viewport* vp)
 		// and only their scissor box differs)
 		float correction = windowAR / viewableAreaAR;
 		m_planes.correction = 1.0f / correction;
+		m_wideBarLimit = (correction > 1.0f) ? 1.0f / correction : 0.0f;
 
 		vp->x		= 0;
 		vp->y		= m_yOffs + (int)((m_screenHeight - (vp->vpY + vp->vpHeight))*m_yRatio);

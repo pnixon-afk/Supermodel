@@ -32,6 +32,8 @@ uniform float	cota;
 uniform mat4	modelMat;
 uniform mat4	projMat;
 uniform bool	translatorMap;
+uniform float	wideBarLimit;	// wide screen: NDC x of the 4:3 edge (0 = off)
+uniform bool	textureEnabled;
 
 // attributes
 in vec4		inVertex;
@@ -87,6 +89,12 @@ void main(void)
 	vs_out.fixedShade	= inFixedShade;
 	vs_out.LODBase		= vs_out.discardPoly * -cota * inTextureNP;
 	gl_Position			= (projMat * modelMat) * inVertex;
+	if (wideBarLimit > 0.0 && !textureEnabled && inColour.rgb == vec3(0.0) && gl_Position.w > 0.0) {
+		float u = gl_Position.x / gl_Position.w;
+		if (abs(u) > wideBarLimit * 0.99) {
+			gl_Position.x = sign(u) * 1.01 * gl_Position.w;
+		}
+	}
 }
 )glsl";
 

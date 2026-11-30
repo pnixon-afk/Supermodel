@@ -165,6 +165,7 @@ bool R3DShader::LoadShader(const char* vertexShader, const char* fragmentShader)
 	m_locNodeAlpha			= glGetUniformLocation(m_shaderProgram, "nodeAlpha");
 
 	m_locProjMat			= glGetUniformLocation(m_shaderProgram, "projMat");
+	m_locWideBarLimit		= glGetUniformLocation(m_shaderProgram, "wideBarLimit");
 	m_locModelMat			= glGetUniformLocation(m_shaderProgram, "modelMat");
 
 	m_locStep15Luminous		= glGetUniformLocation(m_shaderProgram, "step15Luminous");
@@ -369,6 +370,11 @@ void R3DShader::SetMeshUniforms(const Mesh* m)
 	}
 
 	m_dirtyMesh = false;
+}
+
+void R3DShader::SetWideBarLimit(float limit)
+{
+	glUniform1f(m_locWideBarLimit, limit);
 }
 
 void R3DShader::SetViewportUniforms(const Viewport *vp)

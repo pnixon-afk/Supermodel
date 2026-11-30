@@ -375,10 +375,65 @@ void CRender2D::RenderFrameBottom(void)
 	DrawSurface(m_textureIDs[0]);
 }
 
+// Cinematic bars (e.g. Ocean Hunter) are rows of the top layer that are opaque black across the whole
+// 496 pixel width. Extend them over the wide screen margins.
 void CRender2D::RenderFrameTop(void)
 {
 	Setup2D(false);
 	DrawSurface(m_textureIDs[1]);
+
+	if (!m_drawBuffers[1] || !m_config["WideScreen"].ValueAs<bool>() || m_totalXPixels <= m_xPixels)
+		return;
+
+	auto isBarRow = [&](int row) -> bool
+	{
+		const UINT32* line = m_drawBuffers[1]->data + 512 * row;
+		for (int x = 0; x < 16; x++)
+		{
+			int xs[2] = { x, 495 - x };
+			for (int px : xs)
+			{
+				if ((line[px] >> 24) < 0xF0 || (line[px] & 0x00ffffff) != 0)
+					return false;
+			}
+		}
+		return true;
+	};
+
+	GLint oldScissor[4];
+	glGetIntegerv(GL_SCISSOR_BOX, oldScissor);
+	if (m_aaTarget) {
+		glBindFramebuffer(GL_FRAMEBUFFER, m_aaTarget);
+	}
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glEnable(GL_SCISSOR_TEST);
+
+	int leftW = m_xOffset - m_correction;
+	int rightX = leftW + m_xPixels;
+	int top = m_yOffset + m_correction + m_yPixels;	// GL y of top of the tile area
+
+	for (int row = 0; row < 384; )
+	{
+		if (!isBarRow(row)) { row++; continue; }
+		int end = row;
+		while (end < 384 && isBarRow(end)) end++;
+		int y0 = top - (end * m_yPixels) / 384;
+		int y1 = top - (row * m_yPixels) / 384;
+		if (leftW > 0) {
+			glScissor(0, y0, leftW, y1 - y0);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
+		if (rightX < m_totalXPixels) {
+			glScissor(rightX, y0, m_totalXPixels - rightX, y1 - y0);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
+		row = end;
+	}
+
+	glScissor(oldScissor[0], oldScissor[1], oldScissor[2], oldScissor[3]);
+	if (m_aaTarget) {
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	}
 }
 
 void CRender2D::EndFrame(void)
