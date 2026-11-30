@@ -412,6 +412,9 @@ private:
   CPUID     m_running = CPU_NONE;
   int       m_uartClockFrac = 0;
   uint64_t  m_frameNumber = 0;
+  uint32_t  m_autoFireFrame = 0;
+  bool      m_gunAtEdge[2] = { false, false };
+  int       m_gunReloadFrames[2] = { 0, 0 };
   bool      m_logIO = false;
 };
 

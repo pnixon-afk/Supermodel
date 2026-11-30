@@ -452,7 +452,11 @@ UINT8 CModel3::ReadInputs(unsigned reg)
 
     if ((m_game.inputs & Game::INPUT_ANALOG_GUN1))
     {
-      data &= ~(Inputs->analogTriggerLeft[0]->value<<0);
+      {
+        const bool fire = Inputs->analogTriggerLeft[0]->value && (m_game.name.rfind("oceanhun", 0) != 0 || !m_config["AnalogGunAutoFire"].ValueAsDefault<bool>(false) ||
+          (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 40) % 2 == 0);
+        data &= ~(fire ? 1 : 0);
+      }
       data &= ~(Inputs->analogTriggerRight[0]->value<<1);
       if (m_game.name == "lostwsga" || m_game.name == "lostwsgp")
       {
@@ -555,7 +559,11 @@ UINT8 CModel3::ReadInputs(unsigned reg)
 
     if ((m_game.inputs & Game::INPUT_ANALOG_GUN2))
     {
-      data &= ~(Inputs->analogTriggerLeft[1]->value<<0);
+      {
+        const bool fire = Inputs->analogTriggerLeft[1]->value && (m_game.name.rfind("oceanhun", 0) != 0 || !m_config["AnalogGunAutoFire"].ValueAsDefault<bool>(false) ||
+          (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 40) % 2 == 0);
+        data &= ~(fire ? 1 : 0);
+      }
       data &= ~(Inputs->analogTriggerRight[1]->value<<1);
       if (m_game.name == "lostwsga" || m_game.name == "lostwsgp")
       {

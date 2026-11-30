@@ -1626,6 +1626,8 @@ Util::Config::Node DefaultConfig()
   config.Set("Model2Gamma", 64, "Model2Gamma", 0, 127);
   config.Set("XResolution", 496, "Video");
   config.Set("YResolution", 384, "Video");
+  config.Set("AnalogGunAutoFire", false, "Misc");
+  config["AnalogGunAutoFire"].GetValue()->GetValueRange()->SetNote("Gunblade NY, Ocean Hunter: fire every 80ms while held");
   config.Set("Model2NoGunFlash", false, "Video");
   config["Model2NoGunFlash"].GetValue()->GetValueRange()->SetNote("HOTDO only");
   config.SetEmpty("WindowXPosition");

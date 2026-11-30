@@ -42,6 +42,7 @@
 #include "Graphics/SuperAA.h"
 #include "Util/Format.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <cstring>
@@ -1893,6 +1894,7 @@ void CModel2::UpdateInputs(void)
     return (uint8_t) (reverse ? hi + lo - r : r);
   };
   uint8_t in0 = 0, in1 = 0, in2 = 0;
+  m_autoFireFrame++;
   const uint32_t inputs = m_game.inputs;
   const std::string &name = m_game.name;
   const std::string &parent = m_game.parent;
@@ -2087,7 +2089,10 @@ void CModel2::UpdateInputs(void)
     {
       x[p] = axis(m_inputs->analogGunX[p]);
       y[p] = axis(m_inputs->analogGunY[p]);
-      in1 |= sw(m_inputs->analogTriggerLeft[p]) ? (1 << p) : 0;
+      bool fire = sw(m_inputs->analogTriggerLeft[p]);
+      if (fire && is("gunblade") && m_config["AnalogGunAutoFire"].ValueAsDefault<bool>(false))
+        fire = (m_autoFireFrame % 2) == 0;
+      in1 |= fire ? (1 << p) : 0;
       in1 |= sw(m_inputs->analogTriggerRight[p]) ? (0x10 << p) : 0;
     }
     if (is("rchase2a"))
@@ -2208,6 +2213,15 @@ void CModel2::UpdateInputs(void)
       const int borderX = (651 - 150) / 100, borderY = (465 - 80) / 100;
       bool offscreen = m_inputs->trigger[g]->offscreenValue != 0 ||
         x <= 150 + borderX || x >= 651 - borderX || y <= 80 + borderY || y >= 465 - borderY;
+      // reaching the edge pulls the trigger once for a few frames (a reload)
+      if (offscreen && !m_gunAtEdge[g])
+        m_gunReloadFrames[g] = 3;
+      m_gunAtEdge[g] = offscreen;
+      if (m_gunReloadFrames[g] > 0)
+      {
+        m_gunReloadFrames[g]--;
+        in1 |= (1 << g);
+      }
       m_gunOffscreen = (uint8_t) ((m_gunOffscreen & ~(1 << g)) | ((offscreen ? 1 : 0) << g));
       if (g == 1)
         in0 |= sw(m_inputs->start[1]) ? 0x20 : 0;
@@ -2306,8 +2320,14 @@ void CModel2::InitExtras(const Game &game, const ROMSet &rom_set)
     patch32(0x700, 0x08000004);
   if (is("pltkids"))
     patch32(0x730, 0x08000004);
+  if (m_config["Model2NoGunFlash"].ValueAsDefault<bool>(false) && is("hotd") && m_program.size() > 0x46DF0)
+      m_program[0x46DF0] = 0x40;
   if (m_config["Model2NoGunFlash"].ValueAsDefault<bool>(false) && is("hotdo") && m_program.size() > 0x45EA0)
     m_program[0x45EA0] = 0x90;
+  if (m_config["Model2NoGunFlash"].ValueAsDefault<bool>(false) && is("hotdp") && m_program.size() > 0x39BF4)
+      m_program[0x39BF4] = 0x0;
+  if (m_config["Model2NoGunFlash"].ValueAsDefault<bool>(false) && is("vcop2") && m_program.size() > 0x19ef0)
+      m_program[0x19ef0] = 0x0;
   if (game.name == "powsledm" && m_program.size() > 0x1585d)
   {
     m_program[0x1571c] = 0x01;   // main mode
@@ -3422,20 +3442,12 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
     m_comm.Init(m_server, m_config["AddressOut"].ValueAs<std::string>(), (uint16_t) m_config["PortOut"].ValueAs<unsigned>(),
                 m_config["Model2CommFrameSync"].ValueAsDefault<bool>(false));
 
-<<<<<<< HEAD
-  constexpr double OUTPUT_BLACK = 64.0, OUTPUT_WHITE = 255.0;
-
-  for (int i = 0; i < 256; i++) {
-    m_gamma[i] = (uint8_t)std::clamp((i - OUTPUT_BLACK) * 255.0 / (OUTPUT_WHITE - OUTPUT_BLACK), 0.0, 255.0);
-  }
-=======
   // MAME's colour space conversion ("optimal settings for vf2, fvipers and
   // schamp are bias 64, gain 51")
   const double gammaBias = std::clamp(m_config["Model2Gamma"].ValueAsDefault<int>(64), 0, 127);
   const double gammaGain = 255.0 - gammaBias;
   for (int i = 0; i < 256; i++)
     m_gamma[i] = (uint8_t)std::max((i - gammaBias) * 255.0 / gammaGain, 0.0);
->>>>>>> f6e63e1 (Add Model 2 gamma and gun settings)
 
   m_i960.AttachBus(this);
   m_i960.SetFetchRegion(0x00000000, PROGRAM_SIZE, m_program.data());

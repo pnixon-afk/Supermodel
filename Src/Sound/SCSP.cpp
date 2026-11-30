@@ -1217,8 +1217,8 @@ void SCSP_DoMasterSamples(int nsamples)
 			if (EFSDL(slot))
 			{
 				UINT16 Enc = ((EFPAN(slot)) << 0x8) | ((EFSDL(slot)) << 0xd);
-				smpfl += (int)(masterBalance*(float)(((SCSPs[0].DSP.EFREG[i] * 2 * LPANTABLE[Enc]) >> SHIFT)));
-				smpfr += (int)(masterBalance*(float)(((SCSPs[0].DSP.EFREG[i] * 2 * RPANTABLE[Enc]) >> SHIFT)));
+				smpfl += (int)(masterBalance * (float)(((SCSPs[0].DSP.EFREG[i] * 5 * LPANTABLE[Enc]) >> SHIFT))) / 4;
+				smpfr += (int)(masterBalance*(float)(((SCSPs[0].DSP.EFREG[i] * 5 * RPANTABLE[Enc]) >> SHIFT))) / 4;
 			}
 			if (HasSlaveSCSP)
 			{
@@ -1226,8 +1226,8 @@ void SCSP_DoMasterSamples(int nsamples)
 				if (EFSDL(slot1))
 				{
 					UINT16 Enc = ((EFPAN(slot1)) << 0x8) | ((EFSDL(slot1)) << 0xd);
-					smprl += (int)(slaveBalance*(float)(((SCSPs[1].DSP.EFREG[i] * 2 * LPANTABLE[Enc]) >> SHIFT)));
-					smprr += (int)(slaveBalance*(float)(((SCSPs[1].DSP.EFREG[i] * 2 * RPANTABLE[Enc]) >> SHIFT)));
+					smprl += (int)(slaveBalance*(float)(((SCSPs[1].DSP.EFREG[i] * 5 * LPANTABLE[Enc]) >> SHIFT))) / 4;
+					smprr += (int)(slaveBalance*(float)(((SCSPs[1].DSP.EFREG[i] * 5 * RPANTABLE[Enc]) >> SHIFT))) / 4;
 				}
 			}
 		}
