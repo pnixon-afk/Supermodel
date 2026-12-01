@@ -275,6 +275,7 @@ static const char s_m2FragmentShader[] = R"glsl(
 uniform vec2 screenSize;                  // 496, 384
 uniform vec4 viewport;                    // x, y, width, height of the viewable area in the frame buffer
 uniform int  transparency;                // checkerboard: 0 = output pixels, 1 = native grid, 2 = blended
+uniform int  darkYellowFix;               // 1: dark olive-yellow surfaces are drawn black (Gunblade NY)
 uniform usampler2D     texRAM0;           // texture RAM 0: 2x2 texel blocks, a mip level per hardware level
 uniform usampler2D     texRAM1;           // texture RAM 1
 uniform usamplerBuffer lumaRAM;           // 8-bit
@@ -457,10 +458,18 @@ vec4 shade(uint color, uint luma)
 uint r = gammaOf(xlat(0x0000u + (((color >>  0) & 0x1fu) << 8) + luma)); 
 uint g = gammaOf(xlat(0x2000u + (((color >>  5) & 0x1fu) << 8) + luma)); 
 uint b = gammaOf(xlat(0x4000u + (((color >> 10) & 0x1fu) << 8) + luma)); 
-if (r < 28u && g < 20u) { 
-r = ((g * 7u) + r) >> 3; 
-} 
-return vec4(vec3(float(r), float(g), float(b)) / 255.0, outAlpha);
+// red reduction in the deepest shadows (the red fringe at luma 0), faded out by
+// luma 16 so that neighbouring texels don't differ sharply and shadow colour is kept
+if (r < 40u && g < 20u && luma < 16u) { 
+float w = 1.0 - float(luma) / 16.0; 
+r = uint(mix(float(r), float(((g * 7u) + r) >> 3), w) + 0.5); 
+}
+vec3 c = vec3(float(r), float(g), float(b));
+// olive tint in dark yellow surfaces (Gunblade NY building faces): fade to black
+if (darkYellowFix != 0 && r < 90u && g < 90u && b * 2u < g) {
+c *= smoothstep(20.0, 40.0, float(max(r, g)));
+}
+return vec4(c / 255.0, outAlpha);
 }
 
 void main(void)
@@ -1028,6 +1037,7 @@ void CModel1Render::DrawModel2(const std::vector<Model2::GPUVertex> &vertices, c
     glUniform4f(m_m2QuadViewportLoc, float(m_xOffset), float(m_yOffset), float(m_xPixels), float(m_yPixels));
     glUniform2f(m_m2QuadXMapLoc, m_xMap[0], m_xMap[1]);
     glUniform1i(m_m2QuadTransparencyLoc, int(m_transparency));
+    glUniform1i(glGetUniformLocation(m_m2QuadProgram, "darkYellowFix"), m_darkYellowFix ? 1 : 0);
     DrawRuns(GL_LINES_ADJACENCY, m_runs, 0, m_runs.size());
     glUseProgram(0);
   }
@@ -1038,6 +1048,7 @@ void CModel1Render::DrawModel2(const std::vector<Model2::GPUVertex> &vertices, c
     glUniform4f(m_m2ViewportLoc, float(m_xOffset), float(m_yOffset), float(m_xPixels), float(m_yPixels));
     glUniform2f(m_m2XMapLoc, m_xMap[0], m_xMap[1]);
     glUniform1i(m_m2TransparencyLoc, int(m_transparency));
+    glUniform1i(m_m2Shader.GetUniformLocation("darkYellowFix"), m_darkYellowFix ? 1 : 0);
     DrawRuns(GL_TRIANGLES, m_runs, 0, m_runs.size());
     m_m2Shader.DisableShader();
   }
@@ -1378,7 +1389,7 @@ static void DrawBarRects(std::vector<BarRect> &cur, std::vector<BarRect> &last, 
     last = cur;
     age = 0;
   }
-  else if (age < 1 && !last.empty())
+  else if (age < 3 && !last.empty())
   {
     cur = last;
     age++;
@@ -1456,29 +1467,31 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
         DrawModel2(*frame.model2, *frame.model2Memory, frame.model2Quads);
       DrawBatches(frame.geometry, frame.geometry.below);
       glDisable(GL_SCISSOR_TEST);
-      if (wide && frame.model2 && m_xOffset > 0 && m_yPixels > 0)
+      if (wide && !m_noBarStretch && frame.model2 && m_xOffset > 0 && m_yPixels > 0)
       {
         // Bars drawn as 3D polygons are clipped to the 4:3 area: where the pixel columns at the
         // 4:3 edges are black from the top or bottom of the screen, extend them over the margins
         const int h = int(m_yPixels);
         const int leftW = int(m_xOffset), rightX = int(m_xOffset + m_xPixels);
-        std::vector<uint8_t> cols[6];
-        const int xs[6] = { leftW + 1, leftW + int(m_xPixels) / 16, leftW + int(m_xPixels) / 8,
-                            rightX - 1 - int(m_xPixels) / 8, rightX - 1 - int(m_xPixels) / 16, rightX - 2 };
+        std::vector<uint8_t> cols[10];
+        const int xs[10] = { leftW + 1, leftW + int(m_xPixels) / 16, leftW + int(m_xPixels) / 8,
+                             rightX - 1 - int(m_xPixels) / 8, rightX - 1 - int(m_xPixels) / 16, rightX - 2,
+                             leftW + int(m_xPixels) / 4, leftW + int(m_xPixels) * 3 / 8,
+                             leftW + int(m_xPixels) * 5 / 8, leftW + int(m_xPixels) * 3 / 4 };
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        for (int c = 0; c < 6; c++)
+        for (int c = 0; c < 10; c++)
         {
           cols[c].resize(size_t(h) * 4);
           glReadPixels(xs[c], int(m_yOffset), 1, h, GL_RGBA, GL_UNSIGNED_BYTE, cols[c].data());
         }
         auto rowBlack = [&](int i)
         {
-          for (int c = 0; c < 6; c++)
+          for (int c = 0; c < 10; c++)
             if (cols[c][size_t(i) * 4] > 2 || cols[c][size_t(i) * 4 + 1] > 2 || cols[c][size_t(i) * 4 + 2] > 2)
               return false;
           return true;
         };
-        const int slack = h * 8 / SCREEN_HEIGHT + 1, minRun = std::max(4, h / 96), maxRun = h * 3 / 10;
+        const int slack = h * 8 / SCREEN_HEIGHT + 1, minRun = std::max(4, h / 80), maxRun = h * 3 / 10;
         static std::vector<BarRect> s_last3D;
         static int s_age3D = 0;
         std::vector<BarRect> rects3D;
@@ -1488,7 +1501,7 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
           int end = i;
           while (end < h && rowBlack(end))
             end++;
-          if (end - i >= minRun && end - i <= maxRun && (i <= slack || end >= h - slack))
+          if (end - i >= minRun && end - i <= maxRun && (i <= (m_legacyBars ? slack : 1) || end >= h - (m_legacyBars ? slack : 1)))
           {
             rects3D.push_back({ 0, int(m_yOffset) + i, leftW, end - i });
             if (rightX < int(m_totalXPixels))
@@ -1500,9 +1513,9 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
       }
       viewport43();
       DrawImage(m_hudTexture, frame.hud.data(), 1);
-      if (wide)
+      if (wide && !m_noBarStretch)
       {
-        // Cinematic bars: rows of the HUD that start and end with black and
+        // Cinematic bars: rows of the HUD
         // span most of the width are extended over the wide screen margins
         const size_t minSpan = SCREEN_WIDTH * 6 / 10;
         auto isBlack = [](uint32_t p) { return (p >> 24) >= 0x80 && (p & 0x00ffffff) == 0; };
@@ -1534,7 +1547,23 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
               if ((line[x] >> 24) != 0)
                 last = x;
           }
-          const bool bar = first >= 0 && size_t(last - first) >= minSpan && isBlack(frame.hud[size_t(row) * SCREEN_WIDTH + first]) && isBlack(frame.hud[size_t(row) * SCREEN_WIDTH + last]);
+          bool bar = first >= 0 && size_t(last - first) >= minSpan && isBlack(frame.hud[size_t(row) * SCREEN_WIDTH + first]) && isBlack(frame.hud[size_t(row) * SCREEN_WIDTH + last]);
+          if (bar && !m_legacyBars)
+          {
+            // a real bar is black between its ends;
+            // a few parts of the row, whereas film grain or an animated overlay is spread across it
+            const uint32_t *line = &frame.hud[size_t(row) * SCREEN_WIDTH];
+            const int span = last - first + 1;
+            bool touched[8] = { };
+            for (int x = first; x <= last; x++)
+              if (!isBlack(line[x]))
+                touched[std::min(7, (x - first) * 8 / span)] = true;
+            int sections = 0;
+            for (bool t : touched)
+              sections += t ? 1 : 0;
+            if (sections > 6)
+              bar = false;
+          }
           if (bar)
           {
             if (groupTop < 0)
@@ -1545,7 +1574,7 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
           else if (groupTop >= 0)
           {
             // only bands anchored to the top or bottom edge and tall enough to be a bar
-            const int edgeSlack = 8, minHeight = 1, maxHeight = SCREEN_HEIGHT * 3 / 10;
+            const int edgeSlack = m_legacyBars ? 8 : 1, minHeight = 1, maxHeight = SCREEN_HEIGHT * 3 / 10;
             if (row - groupTop >= minHeight && row - groupTop <= maxHeight && (groupTop <= edgeSlack || row >= SCREEN_HEIGHT - edgeSlack))
               extendBars(groupTop, row, groupFirst, groupLast);
             groupTop = -1;
@@ -1553,7 +1582,21 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
             groupLast = 0;
           }
         }
-        DrawBarRects(rectsHud, s_lastHud, s_ageHud);
+        // top and bottom bars are held over separately, so that one missed detection doesn't make
+        // it flicker while the other is still found
+        static std::vector<BarRect> s_lastHudTop;
+        static int s_ageHudTop = 0;
+        std::vector<BarRect> hudTop, hudBottom;
+        const int midY = int(m_yOffset) + int(m_yPixels) / 2;
+        if (m_legacyBars)
+          DrawBarRects(rectsHud, s_lastHud, s_ageHud);
+        else
+        {
+          for (const BarRect &r : rectsHud)
+            (r.y >= midY ? hudTop : hudBottom).push_back(r);
+          DrawBarRects(hudTop, s_lastHudTop, s_ageHudTop);
+          DrawBarRects(hudBottom, s_lastHud, s_ageHud);
+        }
       }
       if (!frame.geometry.above.empty())
       {

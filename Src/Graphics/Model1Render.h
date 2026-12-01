@@ -91,6 +91,9 @@ public:
   // (Moire); or blended 50% with what is behind (Blend)
   enum class Transparency { Original = 0, Moire = 1, Blend = 2 };
   void SetTransparency(Transparency mode) { m_transparency = mode; }
+  void SetDarkYellowFix(bool on) { m_darkYellowFix = on; }
+  void SetNoBarStretch(bool on) { m_noBarStretch = on; }
+  void SetLegacyBars(bool on) { m_legacyBars = on; }
 
   // Debugging aid: writes the viewable area of the next frame drawn to a BMP file
   void RequestDump(const std::string &file) { m_dumpFile = file; }
@@ -171,6 +174,9 @@ private:
   std::string m_dumpFile;
   bool        m_wideScreen = false, m_wideBackground = false;
   Transparency m_transparency = Transparency::Original;
+  bool         m_darkYellowFix = false;
+  bool         m_noBarStretch = false;
+  bool         m_legacyBars = false;
   GLuint      m_frameFBO = 0, m_frameColor = 0, m_frameDepthStencil = 0;
   bool        m_blendStencil = false;   // Transparency::Blend with the stencil (m_frameFBO)
   std::vector<Run> m_runs;

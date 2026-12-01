@@ -3265,6 +3265,9 @@ void CModel2::AttachRenderers(IRender2D *Render2DPtr, IRender3D *Render3DPtr, Su
   {
     m_render->SetWideScreen(m_config["WideScreen"].ValueAsDefault<bool>(false), m_config["WideBackground"].ValueAsDefault<bool>(false));
     m_render->SetTransparency(CModel1Render::Transparency(std::clamp(m_config["Transparency"].ValueAsDefault<int>(0), 0, 2)));
+    m_render->SetDarkYellowFix(m_game.name == "gunblade" || m_game.parent == "gunblade");
+    m_render->SetNoBarStretch(m_game.name == "gunblade" || m_game.parent == "gunblade");
+    m_render->SetLegacyBars(m_game.name == "vcop2" || m_game.parent == "vcop2");
   }
 }
 
