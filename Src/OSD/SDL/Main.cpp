@@ -1636,7 +1636,7 @@ Util::Config::Node DefaultConfig()
   config.Set("BorderlessWindow", false, "Video");
   config.Set("Supersampling", 1, "Video", 1, 8);
   config.Set("CRTcolors", int(0), "Video", 0, 0, { 0,1,2,3,4,5 });
-  SetLabels("CRTcolors", { "None", "ARI/D93 (JP games)", "PVM_20M2U/D93", "BT601_525/D93", "BT601_525/D65 (US games)", "BT601_625/D65 (EUR/AUS games)" });
+  SetLabels("CRTcolors", { "None", "Extra CRT Colour 1: ARI/D93 (JP games)", "Extra CRT Colour 2: PVM_20M2U/D93", "CRT Colour (Base): BT601_525/D93", "BT601_525/D65 (US games)", "BT601_625/D65 (EUR/AUS games)" });
   config.Set("UpscaleMode", 2, "Video", 0, 0, { 0,1,2,3 });
   SetLabels("UpscaleMode", { "None (sharp pixels)", "Biquintic", "Bilinear", "Bicubic" });
   config.Set("WideScreen", false, "Video");
@@ -1974,6 +1974,9 @@ static void Help(void)
   puts("  -wide-bg                When wide-screen mode is enabled, also expand the 2D");
   puts("                          background layer to screen width");
   puts("  -stretch                Fit viewport to resolution, ignoring aspect ratio");
+  puts("  -native                 Preset: original 496x384 4:3 presentation, sharp pixels");
+  puts("  -enhanced               Preset: wide-screen and wide-bg (upscale mode 0).");
+  puts("                          Use with -res=<w>,<h>. Later options override presets");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
   puts("  -transparency=<n>       Model 1/2 translucent polygons: 0=original (1x1 pixel");
@@ -2201,6 +2204,26 @@ static ParsedCommandLine ParseCommandLine(int argc, char **argv)
         cmd_line.print_help = true;
       else if (arg == "-print-games")
         cmd_line.print_games = true;
+      else if (arg == "-native")
+      {
+        // Presentation preset: the games as originally released, 496x384 at 4:3 with sharp pixels
+        cmd_line.config.Set("XResolution", std::string("496"));
+        cmd_line.config.Set("YResolution", std::string("384"));
+        cmd_line.config.Set("WideScreen", false);
+        cmd_line.config.Set("WideBackground", false);
+        cmd_line.config.Set("Stretch", false);
+        cmd_line.config.Set("Supersampling", std::string("1"));
+        cmd_line.config.Set("UpscaleMode", std::string("0"));
+      }
+      else if (arg == "-enhanced")
+      {
+        // Presentation preset: widescreen with extended backgrounds and smoothed upscaling.
+        // Combine with -res=<width>,<height> to pick the output resolution
+        cmd_line.config.Set("WideScreen", true);
+        cmd_line.config.Set("WideBackground", true);
+        cmd_line.config.Set("Stretch", false);
+        cmd_line.config.Set("UpscaleMode", std::string("0"));
+      }
       else if (arg == "-res" || arg.find("-res=") == 0)
       {
         std::vector<std::string> parts = Util::Format(arg).Split('=');

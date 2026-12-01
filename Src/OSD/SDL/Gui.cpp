@@ -1264,6 +1264,32 @@ static void GUI(const ImGuiIO& io, Util::Config::Node& globalConfig, const std::
             inputs = nullptr;
         }
         if (ImGui::BeginTabItem("Video")) {
+            {
+                // presentation profile: Native = original 496x384 4:3, Enhanced = widescreen, rest left to the user
+                bool native = config["XResolution"].ValueAs<int>() == 496 && config["YResolution"].ValueAs<int>() == 384
+                    && !config["WideScreen"].ValueAs<bool>() && !config["WideBackground"].ValueAs<bool>()
+                    && !config["Stretch"].ValueAs<bool>();
+                int profile = native ? 0 : 1;
+                const char* profiles[] = { "Native", "Enhanced" };
+                if (ImGui::Combo("Video Profile", &profile, profiles, 2)) {
+                    if (profile == 0) {
+                        config.Set("XResolution", 496);
+                        config.Set("YResolution", 384);
+                        config.Set("WideScreen", false);
+                        config.Set("WideBackground", false);
+                        config.Set("Stretch", false);
+                        config.Set("Supersampling", 1);
+                        config.Set("UpscaleMode", 0);
+                    }
+                    else {
+                        config.Set("WideScreen", true);
+                        config.Set("WideBackground", true);
+                        config.Set("Stretch", false);
+                        config.Set("UpscaleMode", 0);
+                    }
+                }
+                ImGui::TextDisabled("Native: original 496x384 (4:3). Enhanced: widescreen; adjust resolution and upscaling below.");
+            }
             UpdateTempValues(config, "Video", true);
             CreateControls(config, "Video");
             UpdateTempValues(config, "Video", false);
