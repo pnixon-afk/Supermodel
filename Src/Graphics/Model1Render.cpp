@@ -1367,6 +1367,36 @@ void CModel1Render::SnapshotFrameBuffer()
   glActiveTexture(GL_TEXTURE0);
 }
 
+struct BarRect { int x, y, w, h; };
+
+// Paints the bars black. A frame that detects none reuses the previous frame's for a few frames
+// so that a missed detection doesn't make the bars flicker.
+static void DrawBarRects(std::vector<BarRect> &cur, std::vector<BarRect> &last, int &age)
+{
+  if (!cur.empty())
+  {
+    last = cur;
+    age = 0;
+  }
+  else if (age < 1 && !last.empty())
+  {
+    cur = last;
+    age++;
+  }
+  else
+    last.clear();
+  if (cur.empty())
+    return;
+  glEnable(GL_SCISSOR_TEST);
+  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+  for (const BarRect &r : cur)
+  {
+    glScissor(r.x, r.y, r.w, r.h);
+    glClear(GL_COLOR_BUFFER_BIT);
+  }
+  glDisable(GL_SCISSOR_TEST);
+}
+
 void CModel1Render::DrawFrame(const VideoFrame &frame)
 {
   if (!m_ready)
@@ -1426,6 +1456,48 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
         DrawModel2(*frame.model2, *frame.model2Memory, frame.model2Quads);
       DrawBatches(frame.geometry, frame.geometry.below);
       glDisable(GL_SCISSOR_TEST);
+      if (wide && frame.model2 && m_xOffset > 0 && m_yPixels > 0)
+      {
+        // Bars drawn as 3D polygons are clipped to the 4:3 area: where the pixel columns at the
+        // 4:3 edges are black from the top or bottom of the screen, extend them over the margins
+        const int h = int(m_yPixels);
+        const int leftW = int(m_xOffset), rightX = int(m_xOffset + m_xPixels);
+        std::vector<uint8_t> cols[6];
+        const int xs[6] = { leftW + 1, leftW + int(m_xPixels) / 16, leftW + int(m_xPixels) / 8,
+                            rightX - 1 - int(m_xPixels) / 8, rightX - 1 - int(m_xPixels) / 16, rightX - 2 };
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        for (int c = 0; c < 6; c++)
+        {
+          cols[c].resize(size_t(h) * 4);
+          glReadPixels(xs[c], int(m_yOffset), 1, h, GL_RGBA, GL_UNSIGNED_BYTE, cols[c].data());
+        }
+        auto rowBlack = [&](int i)
+        {
+          for (int c = 0; c < 6; c++)
+            if (cols[c][size_t(i) * 4] > 2 || cols[c][size_t(i) * 4 + 1] > 2 || cols[c][size_t(i) * 4 + 2] > 2)
+              return false;
+          return true;
+        };
+        const int slack = h * 8 / SCREEN_HEIGHT + 1, minRun = std::max(4, h / 96), maxRun = h * 3 / 10;
+        static std::vector<BarRect> s_last3D;
+        static int s_age3D = 0;
+        std::vector<BarRect> rects3D;
+        for (int i = 0; i < h; )
+        {
+          if (!rowBlack(i)) { i++; continue; }
+          int end = i;
+          while (end < h && rowBlack(end))
+            end++;
+          if (end - i >= minRun && end - i <= maxRun && (i <= slack || end >= h - slack))
+          {
+            rects3D.push_back({ 0, int(m_yOffset) + i, leftW, end - i });
+            if (rightX < int(m_totalXPixels))
+              rects3D.push_back({ rightX, int(m_yOffset) + i, int(m_totalXPixels) - rightX, end - i });
+          }
+          i = end;
+        }
+        DrawBarRects(rects3D, s_last3D, s_age3D);
+      }
       viewport43();
       DrawImage(m_hudTexture, frame.hud.data(), 1);
       if (wide)
@@ -1434,25 +1506,19 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
         // span most of the width are extended over the wide screen margins
         const size_t minSpan = SCREEN_WIDTH * 6 / 10;
         auto isBlack = [](uint32_t p) { return (p >> 24) >= 0x80 && (p & 0x00ffffff) == 0; };
+        static std::vector<BarRect> s_lastHud;
+        static int s_ageHud = 0;
+        std::vector<BarRect> rectsHud;
         auto extendBars = [&](int top, int bottom, int first, int last)
         {
           const int y0 = int(m_yOffset) + (SCREEN_HEIGHT - bottom) * int(m_yPixels) / SCREEN_HEIGHT;
           const int y1 = int(m_yOffset) + (SCREEN_HEIGHT - top) * int(m_yPixels) / SCREEN_HEIGHT;
           const int xl = int(m_xOffset) + first * int(m_xPixels) / SCREEN_WIDTH;
           const int xr = int(m_xOffset) + (last + 1) * int(m_xPixels) / SCREEN_WIDTH;
-          glEnable(GL_SCISSOR_TEST);
-          glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
           if (xl > 0)
-          {
-            glScissor(0, y0, xl, y1 - y0);
-            glClear(GL_COLOR_BUFFER_BIT);
-          }
+            rectsHud.push_back({ 0, y0, xl, y1 - y0 });
           if (xr < int(m_totalXPixels))
-          {
-            glScissor(xr, y0, int(m_totalXPixels) - xr, y1 - y0);
-            glClear(GL_COLOR_BUFFER_BIT);
-          }
-          glDisable(GL_SCISSOR_TEST);
+            rectsHud.push_back({ xr, y0, int(m_totalXPixels) - xr, y1 - y0 });
         };
         int groupTop = -1, groupFirst = SCREEN_WIDTH, groupLast = 0;
         for (int row = 0; row <= SCREEN_HEIGHT; row++)
@@ -1478,12 +1544,16 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
           }
           else if (groupTop >= 0)
           {
-            extendBars(groupTop, row, groupFirst, groupLast);
+            // only bands anchored to the top or bottom edge and tall enough to be a bar
+            const int edgeSlack = 8, minHeight = 1, maxHeight = SCREEN_HEIGHT * 3 / 10;
+            if (row - groupTop >= minHeight && row - groupTop <= maxHeight && (groupTop <= edgeSlack || row >= SCREEN_HEIGHT - edgeSlack))
+              extendBars(groupTop, row, groupFirst, groupLast);
             groupTop = -1;
             groupFirst = SCREEN_WIDTH;
             groupLast = 0;
           }
         }
+        DrawBarRects(rectsHud, s_lastHud, s_ageHud);
       }
       if (!frame.geometry.above.empty())
       {
