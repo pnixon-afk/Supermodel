@@ -58,6 +58,11 @@
 using Model1::SCREEN_WIDTH;
 using Model1::SCREEN_HEIGHT;
 
+// House of the Dead: distant ground that the arcade's trilinear filtering fades to black would otherwise
+// show pale patches. Textured pixels ramp to black as their mip level approaches this value (128 = one
+// level). The ramp width is in the shader. Adjust here.
+static const int   kMipBlackLevel = 680;
+static const float kMipBlackZ     = 440.0f;   // nothing nearer than this is darkened (keeps thrown axes etc.)
 static const char s_quadVertexShader[] = R"glsl(
 #version 410 core
 
@@ -276,6 +281,8 @@ uniform vec2 screenSize;                  // 496, 384
 uniform vec4 viewport;                    // x, y, width, height of the viewable area in the frame buffer
 uniform int  transparency;                // checkerboard: 0 = output pixels, 1 = native grid, 2 = blended
 uniform int  darkYellowFix;               // 1: dark olive-yellow surfaces are drawn black (Gunblade NY)
+uniform int  mipBlack;                    // > 0: pixels ramp to black as their mip level approaches this (HOTD)
+uniform float mipBlackZ;                  // ... but only when at least this far away (z)
 uniform usampler2D     texRAM0;           // texture RAM 0: 2x2 texel blocks, a mip level per hardware level
 uniform usampler2D     texRAM1;           // texture RAM 1
 uniform usamplerBuffer lumaRAM;           // 8-bit
@@ -561,6 +568,12 @@ void main(void)
   luma = min(luma, 0x3fu);
   uint color = texelFetch(palRAM, int(colorbase + 0x1000u)).r & 0x7fffu;
   fragColor = shade(color, luma);
+  if (mipBlack > 0 && z >= mipBlackZ)
+  {
+    // ramp to black over the 256 (two levels) before the threshold
+    float k = smoothstep(float(mipBlack - 284), float(mipBlack), float(mml));
+    fragColor.rgb *= 1.0 - k;
+  }
 }
 )glsl";
 
@@ -1038,6 +1051,8 @@ void CModel1Render::DrawModel2(const std::vector<Model2::GPUVertex> &vertices, c
     glUniform2f(m_m2QuadXMapLoc, m_xMap[0], m_xMap[1]);
     glUniform1i(m_m2QuadTransparencyLoc, int(m_transparency));
     glUniform1i(glGetUniformLocation(m_m2QuadProgram, "darkYellowFix"), m_darkYellowFix ? 1 : 0);
+    glUniform1i(glGetUniformLocation(m_m2QuadProgram, "mipBlack"), m_distFade ? kMipBlackLevel : 0);
+    glUniform1f(glGetUniformLocation(m_m2QuadProgram, "mipBlackZ"), kMipBlackZ);
     DrawRuns(GL_LINES_ADJACENCY, m_runs, 0, m_runs.size());
     glUseProgram(0);
   }
@@ -1049,6 +1064,8 @@ void CModel1Render::DrawModel2(const std::vector<Model2::GPUVertex> &vertices, c
     glUniform2f(m_m2XMapLoc, m_xMap[0], m_xMap[1]);
     glUniform1i(m_m2TransparencyLoc, int(m_transparency));
     glUniform1i(m_m2Shader.GetUniformLocation("darkYellowFix"), m_darkYellowFix ? 1 : 0);
+    glUniform1i(m_m2Shader.GetUniformLocation("mipBlack"), m_distFade ? kMipBlackLevel : 0);
+    glUniform1f(m_m2Shader.GetUniformLocation("mipBlackZ"), kMipBlackZ);
     DrawRuns(GL_TRIANGLES, m_runs, 0, m_runs.size());
     m_m2Shader.DisableShader();
   }
