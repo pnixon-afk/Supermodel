@@ -532,7 +532,7 @@ static void CreateControls(Util::Config::Node& config, const std::string& group)
                         case 0:             // bool
                         {
                             auto p = std::get_if<bool>(&vRange->tempValue);
-                            ImGui::Checkbox(key.c_str(), p);
+                            ImGui::Checkbox(key == "NoCinematicBars" ? "No Cinematic Bars" : key.c_str(), p);
                             break;
                         }
                         case 1:             // unsigned

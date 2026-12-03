@@ -3269,6 +3269,7 @@ void CModel2::AttachRenderers(IRender2D *Render2DPtr, IRender3D *Render3DPtr, Su
     m_render->SetNoBarStretch(m_game.name == "gunblade" || m_game.parent == "gunblade");
     m_render->SetLegacyBars(m_game.name == "vcop2" || m_game.parent == "vcop2");
     m_render->SetDistFade(m_game.name == "hotd" || m_game.parent == "hotd");
+    m_render->SetRemoveBars(m_config["NoCinematicBars"].ValueAsDefault<bool>(false) && (m_game.name == "hotd" || m_game.parent == "hotd") && m_game.name != "hotdp");
   }
 }
 

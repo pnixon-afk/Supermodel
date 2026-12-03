@@ -95,6 +95,7 @@ public:
   void SetNoBarStretch(bool on) { m_noBarStretch = on; }
   void SetLegacyBars(bool on) { m_legacyBars = on; }
   void SetDistFade(bool on) { m_distFade = on; }
+  void SetRemoveBars(bool on) { m_removeBars = on; }
 
   // Debugging aid: writes the viewable area of the next frame drawn to a BMP file
   void RequestDump(const std::string &file) { m_dumpFile = file; }
@@ -179,6 +180,7 @@ private:
   bool         m_noBarStretch = false;
   bool         m_legacyBars = false;
   bool         m_distFade = false;
+  bool         m_removeBars = false;
   GLuint      m_frameFBO = 0, m_frameColor = 0, m_frameDepthStencil = 0;
   bool        m_blendStencil = false;   // Transparency::Blend with the stencil (m_frameFBO)
   std::vector<Run> m_runs;

@@ -1642,6 +1642,7 @@ Util::Config::Node DefaultConfig()
   config.Set("WideScreen", false, "Video");
   config.Set("Stretch", false, "Video");
   config.Set("WideBackground", false, "Video");
+  config.Set("NoCinematicBars", false, "Video");
   config.Set("VSync", true, "Video");
   config.Set("Throttle", true, "Video");
   config.Set("RefreshRate", 60.0f, "Video", 0.0f, 0.0f, { 57.524f, 60.f });
@@ -2563,6 +2564,12 @@ int main(int argc, char **argv)
 
   // Create Crosshair
   s_crosshair = new CCrosshair(s_runtime_config);
+  {
+    // Blue is player 1 and red is player 2 in these games
+    const std::string &n = game.name, &p = game.parent;
+    s_crosshair->SetSwapColours(n == "lostwsga" || n == "lostwsgp" || n == "vcop" || n == "vcop2" ||
+                                p == "lostwsga" || p == "lostwsgp" || p == "vcop" || p == "vcop2");
+  }
   if (s_crosshair->Init() != Result::OKAY)
   {
       ErrorLog("Unable to load bitmap crosshair texture\n");

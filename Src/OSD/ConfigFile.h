@@ -129,6 +129,8 @@ static const char s_defaultConfigFileSettings[] =
    "WideScreen = false\n"
    "Stretch = false\n"
    "WideBackground = false\n"
+   "; Model 2 only (House of the Dead): remove the black cinematic bars\n"
+   "NoCinematicBars = false\n"
    "Supersampling = 1\n"
    "; CRT-like color adaption: 0=none, 1=ARI/D93 (recommended for all JP developed games),\n"
    "; 2=PVM_20M2U/D93, 3=BT601_525/D93, 4=BT601_525/D65 (recommended for all US developed games)\n"

@@ -40,7 +40,8 @@ private:
   const float m_squareSize = 1.0f;
   const float m_standardDpi = 96.0f;            // normal dpi for usual monitor (full hd)
   float m_dpiMultiplicator = 0.0f;
-  const float m_scaleBitmap = 0.1f;
+  const float m_scaleBitmap = 0.05f;
+  bool m_swapColours = false;                   // P1 uses the second colour/bitmap (blue is P1 in Lost World, Virtua Cop)
 
   struct BasicVertex
   {
@@ -76,6 +77,7 @@ public:
   CCrosshair(const Util::Config::Node& config);
   ~CCrosshair();
   Result Init();
+  void SetSwapColours(bool swap) { m_swapColours = swap; }
   void Update(uint32_t currentInputs, CInputs* Inputs, unsigned int xOffset, unsigned int yOffset, unsigned int xRes, unsigned int yRes);
 };
 

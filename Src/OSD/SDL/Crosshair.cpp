@@ -74,7 +74,9 @@ Result CCrosshair::Init()
 
   // Get DPI
   SDL_GetDisplayDPI(0, &m_diagDpi, &m_hDpi, &m_vDpi);
-  m_dpiMultiplicator = m_hDpi / m_standardDpi;  // note : on linux VM diagdpi returns 0
+  // Crosshair geometry is in normalised screen units, so it already scales with resolution; applying the
+  // display DPI on top made it oversized on high-DPI (4K) displays
+  m_dpiMultiplicator = 1.0f;
 
   // 3d obj
   m_uvCoord.emplace_back(0.0f, 0.0f);
@@ -184,6 +186,7 @@ void CCrosshair::DrawCrosshair(New3D::Mat4 matrix, float x, float y, int player,
 {
   float aspect = (float)xRes / (float)yRes;
   float r=0.0f, g=0.0f, b=0.0f;
+  const int style = m_swapColours ? (1 - player) : player;   // colour/bitmap used for this player
   int count = (int)m_verts.size();
 
   if (count > MaxVerts)
@@ -196,7 +199,7 @@ void CCrosshair::DrawCrosshair(New3D::Mat4 matrix, float x, float y, int player,
 
   if (!m_isBitmapCrosshair)
   {
-    switch (player)
+    switch (style)
     {
     case 0: // P1 red color
       r = 1.0f;
@@ -224,7 +227,7 @@ void CCrosshair::DrawCrosshair(New3D::Mat4 matrix, float x, float y, int player,
   else
   {
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, m_crosshairTexId[player]);
+    glBindTexture(GL_TEXTURE_2D, m_crosshairTexId[style]);
 
     m_textureCoordsCount = (int)m_uvCoord.size();
 

@@ -1529,8 +1529,67 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
         DrawBarRects(rects3D, s_last3D, s_age3D);
       }
       viewport43();
-      DrawImage(m_hudTexture, frame.hud.data(), 1);
-      if (wide && !m_noBarStretch)
+      std::vector<uint32_t> hudNoBars;
+      const uint32_t *hudPixels = frame.hud.data();
+      bool hidBars = false;
+      if (m_removeBars && frame.hud.size() >= size_t(SCREEN_WIDTH) * SCREEN_HEIGHT)
+      {
+        // House of the Dead: the cinematic bars are rows of the HUD layer over a full 3D picture, so they
+        // are made transparent. Only runs of bar rows touching the top or bottom of the screen count
+        // (a screen filled with black is not a bar), and when the bottom layer is stretched over the wide
+        // screen they are kept if it has something to show there (film grain scenes).
+        const uint32_t *hud = frame.hud.data();
+        const bool backValid = frame.back.size() >= size_t(SCREEN_WIDTH) * SCREEN_HEIGHT;
+        std::vector<char> barRow(SCREEN_HEIGHT, 0);
+        for (int row = 0; row < SCREEN_HEIGHT; row++)
+        {
+          int count = 0;
+          for (int x = 0; x < SCREEN_WIDTH; x++)
+          {
+            const uint32_t p = hud[size_t(row) * SCREEN_WIDTH + x];
+            if ((p >> 24) >= 0x80 && (p & 0x00ffffff) == 0)
+              count++;
+          }
+          barRow[row] = count >= SCREEN_WIDTH * 6 / 10;
+        }
+        const int edge = 8, maxRun = SCREEN_HEIGHT * 3 / 10;
+        for (int row = 0; row < SCREEN_HEIGHT; )
+        {
+          if (!barRow[row]) { row++; continue; }
+          int end = row;
+          while (end < SCREEN_HEIGHT && barRow[end])
+            end++;
+          bool keep = end - row <= maxRun && (row <= edge || end >= SCREEN_HEIGHT - edge);
+          if (keep && m_wideBackground && backValid)
+          {
+            for (int r = row; r < end && keep; r++)
+              for (int x = 0; x < SCREEN_WIDTH; x++)
+                if (frame.back[size_t(r) * SCREEN_WIDTH + x] & 0x00ffffff)
+                {
+                  keep = false;
+                  break;
+                }
+          }
+          if (keep)
+          {
+            if (!hidBars)
+              hudNoBars = frame.hud;
+            hidBars = true;
+            for (int r = row; r < end; r++)
+              for (int x = 0; x < SCREEN_WIDTH; x++)
+              {
+                uint32_t &p = hudNoBars[size_t(r) * SCREEN_WIDTH + x];
+                if ((p >> 24) >= 0x80 && (p & 0x00ffffff) == 0)
+                  p = 0;
+              }
+          }
+          row = end;
+        }
+        if (hidBars)
+          hudPixels = hudNoBars.data();
+      }
+      DrawImage(m_hudTexture, hudPixels, 1);
+      if (wide && !m_noBarStretch && !hidBars)
       {
         // Cinematic bars: rows of the HUD
         // span most of the width are extended over the wide screen margins
